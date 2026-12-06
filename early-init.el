@@ -4,6 +4,14 @@
 (setq gc-cons-threshold most-positive-fixnum
       gc-cons-percentage 1.0)
 
+;; Remove titlebar
+(add-to-list 'default-frame-alist '(undecorated . t))
+
+;; Turn off the GTK menu bar, tool bar and scroll bars here too
+(push '(menu-bar-lines . 0)   default-frame-alist)
+(push '(tool-bar-lines . 0)   default-frame-alist)
+(push '(vertical-scroll-bars) default-frame-alist)
+
 ;; Opacity
 (add-to-list 'default-frame-alist '(alpha-background . 99))
 
