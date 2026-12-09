@@ -227,6 +227,14 @@ border), so set the sway rule to `border none'.  0 for no border."
 the top is a spacer line above the prompt."
   :type 'natnum)
 
+(defcustom universal-launcher-position '(0.5 . 0.4)
+  "Where the floating launcher appears, as (X . Y) ratios of the monitor's
+workarea: 0.0 flush left/top, 0.5 centred, 1.0 flush right/bottom.  The ratio
+places the frame's free space, so 0.5 centres it exactly at any size.
+nil leaves placement to the window manager (sway's `move position center')."
+  :type '(choice (const :tag "Window manager decides" nil)
+                 (cons :tag "Ratios" float float)))
+
 (defcustom universal-launcher-hide-on-blur t
   "Close the floating launcher when it loses focus." :type 'boolean)
 
@@ -1509,7 +1517,8 @@ remembered, so later shows open at the right size."
       (let ((h (cdr (window-text-pixel-size (frame-root-window f) nil nil nil nil t))))
         (when (> h (or universal-launcher--content-height 0))
           (setq universal-launcher--content-height h)
-          (universal-launcher--set-height f h))))))
+          (universal-launcher--set-height f h)
+          (universal-launcher--place f))))))
 
 (defun universal-launcher--main-frame (launcher)
   (let ((sel (selected-frame)))
@@ -1553,8 +1562,23 @@ flickers on keymap changes (virtual keyboards, layout switches)."
 
 (add-function :after after-focus-change-function #'universal-launcher--blur-watch)
 
+(defun universal-launcher--place (f)
+  "Position F within the workarea of its monitor, per `universal-launcher-position'.
+Runs after `universal-launcher--style-frame', so the size is final.
+`user-position' sets USPosition: Mutter honours it instead of placing the
+window itself, and a frame re-mapped after hiding lands here, not at its
+stale offset."
+  (when universal-launcher-position
+    (pcase-let ((`(,x ,y ,w ,h) (frame-monitor-workarea f))
+                (`(,rx . ,ry) universal-launcher-position))
+      (modify-frame-parameters
+       f `((user-position . t)
+           (left . ,(+ x (round (* rx (- w (frame-pixel-width f))))))
+           (top  . ,(+ y (round (* ry (- h (frame-pixel-height f)))))))))))
+
 (defun universal-launcher--show (f)
   (universal-launcher--style-frame f)
+  (universal-launcher--place f)
   (make-frame-visible f)
   (setq universal-launcher--shown t)
   (select-frame-set-input-focus f))
