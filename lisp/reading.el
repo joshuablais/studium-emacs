@@ -51,11 +51,13 @@
   :ensure nil                        ; Nix: programs.emacs.extraPackages
   :magic ("%PDF" . pdf-view-mode)
   :init
-  ;; Nix puts pdf-tools on load-path but nothing loads its autoloads
-  ;; (elpaca disables package.el's activation). Load them here.
-  (load "pdf-tools-autoloads" nil t)
-  ;; Use the Nix-built server; the host can't compile one.
-  (setq pdf-info-epdfinfo-program (locate-file "epdfinfo" load-path nil 'executable))
+  ;; Nix: pdf-tools is on load-path but its autoloads aren't loaded (elpaca
+  ;; disables package.el activation). Harmless on Guix, which already loaded them.
+  (load "pdf-tools-autoloads" t t)
+  ;; Nix: use the server built next to the Elisp. Only override when found,
+  ;; so Guix's patched default (…/bin/epdfinfo) still applies there.
+  (when-let ((epdfinfo (locate-file "epdfinfo" load-path nil 'executable)))
+    (setq pdf-info-epdfinfo-program epdfinfo))
   :custom
   (pdf-view-display-size 'fit-page)
   (pdf-view-midnight-colors '("#d4c9a8" . "#1c1c1c"))
