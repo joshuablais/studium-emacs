@@ -48,32 +48,32 @@
     (define-key calibredb-search-mode-map (kbd "q")   #'calibredb-search-quit)))
 
 (use-package pdf-tools
-  :ensure t
-  :defer t
+  :ensure nil                        ; Nix: programs.emacs.extraPackages
   :magic ("%PDF" . pdf-view-mode)
+  :init
+  ;; Nix puts pdf-tools on load-path but nothing loads its autoloads
+  ;; (elpaca disables package.el's activation). Load them here.
+  (load "pdf-tools-autoloads" nil t)
+  ;; Use the Nix-built server; the host can't compile one.
+  (setq pdf-info-epdfinfo-program (locate-file "epdfinfo" load-path nil 'executable))
+  :custom
+  (pdf-view-display-size 'fit-page)
+  (pdf-view-midnight-colors '("#d4c9a8" . "#1c1c1c"))
+  (pdf-annot-activate-created-annotations t)
+  :hook (pdf-view-mode . my/pdf-view-setup)
+  :bind (:map pdf-view-mode-map
+              ("=" . pdf-view-fit-page-to-window)
+              ("s" . pdf-view-fit-width-to-window)
+              ("m" . pdf-view-set-slice-from-bounding-box)
+              ("M" . pdf-view-reset-slice)
+              ("i" . pdf-view-midnight-minor-mode)
+              ("/" . isearch-forward))
   :config
-  (pdf-tools-install :no-query)
-  (setq pdf-view-display-size 'fit-page
-        pdf-view-continuous t
-        pdf-view-midnight-colors '("#d4c9a8" . "#1c1c1c")
-        pdf-annot-activate-created-annotations t)
-  (add-hook 'pdf-view-mode-hook
-            (lambda ()
-              (pdf-view-midnight-minor-mode 1)
-              (setq-local mode-line-format nil)))
-  (with-eval-after-load 'pdf-tools
-    (define-key pdf-view-mode-map (kbd "+") #'pdf-view-enlarge)
-    (define-key pdf-view-mode-map (kbd "-") #'pdf-view-shrink)
-    (define-key pdf-view-mode-map (kbd "=") #'pdf-view-fit-page-to-window)
-    (define-key pdf-view-mode-map (kbd "s") #'pdf-view-fit-width-to-window)
-    (define-key pdf-view-mode-map (kbd "m") #'pdf-view-set-slice-from-bounding-box)
-    (define-key pdf-view-mode-map (kbd "M") #'pdf-view-reset-slice)
-    (define-key pdf-view-mode-map (kbd "i") #'pdf-view-midnight-minor-mode)
-    ;; (define-key pdf-view-mode-map (kbd "y") #'pdf-view-kill-ring-save)
-    (define-key pdf-view-mode-map (kbd "/") #'isearch-forward)
-    (define-key pdf-view-mode-map (kbd "n") #'isearch-repeat-forward)
-    (define-key pdf-view-mode-map (kbd "N") #'isearch-repeat-backward)
-    (define-key pdf-view-mode-map (kbd "q") #'quit-window)))
+  (pdf-tools-install :no-query))
+
+(defun my/pdf-view-setup ()
+  (pdf-view-midnight-minor-mode 0)
+  (setq-local mode-line-format nil))
 
 (use-package saveplace-pdf-view
   :ensure t
