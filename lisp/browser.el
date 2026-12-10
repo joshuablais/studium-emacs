@@ -1,21 +1,115 @@
 ;;; browser.el --- eww-first browsing, external browser by exception -*- lexical-binding: t; -*-
 
-;;; External browser — swap these two lines to change browsers.
-;; Find the app_id with: swaymsg -t get_tree | grep app_id
-(defvar jb/external-browser "chromium"
-  "Program for external browsing: chromium, librewolf, firefox, ...")
+;;; External browser — resolved on first use from a preference-ordered list.
+;; Each spec names ONE way to launch a browser:
+;;   :exec PROG       native binary on `exec-path'
+;;   :flatpak ID      Flatpak app (system or --user install)
+;;   :app-ids LIST    window app_ids (literal, case-insensitive);
+;;                    default: (PROG) or (ID)
+;;   :cdp t           Chromium-family: launch with --remote-debugging-port
+;; First spec that resolves wins.
+(defvar jb/browser-debug-port 9222
+  "CDP remote debugging port for Chromium-family browsers.")
 
-(defvar jb/external-browser-app-id "chromium"
-  "Sway app_id of `jb/external-browser', used to focus it.")
+(defvar jb/external-browser-candidates
+  '((:exec "chromium"         :app-ids ("chromium" "chromium-browser") :cdp t)
+    (:exec "chromium-browser" :app-ids ("chromium" "chromium-browser") :cdp t)
+    (:flatpak "io.github.ungoogled_software.ungoogled_chromium" :cdp t)
+    (:flatpak "org.chromium.Chromium" :cdp t)
+    (:exec "librewolf")
+    (:flatpak "io.gitlab.librewolf-community")
+    (:exec "firefox")
+    (:flatpak "org.mozilla.firefox"))
+  "Browser launch specs in order of preference.")
+
+(defvar jb/external-browser nil
+  "Resolved browser: plist (:command LIST :app-ids LIST :cdp BOOL).
+nil means detect from `jb/external-browser-candidates' on first use.
+Set it directly to bypass detection.")
+
+(defconst jb/flatpak-app-roots
+  '("/var/lib/flatpak/app/" "~/.local/share/flatpak/app/")
+  "Where Flatpak installs apps, system-wide and per-user.")
+
+(defun jb/flatpak-installed-p (id)
+  "Non-nil if Flatpak app ID is installed. Filesystem check, no subprocess."
+  (and (executable-find "flatpak")
+       (seq-some (lambda (root) (file-directory-p (expand-file-name id root)))
+                 jb/flatpak-app-roots)))
+
+(defun jb/browser-resolve (spec)
+  "Return a resolved browser plist for SPEC if it exists on this system."
+  (let* ((exec (plist-get spec :exec))
+         (fp   (plist-get spec :flatpak))
+         (cmd  (cond ((and exec (executable-find exec)) (list exec))
+                     ((and fp (jb/flatpak-installed-p fp))
+                      (list "flatpak" "run" fp)))))
+    (when cmd
+      (list :command cmd
+            :app-ids (or (plist-get spec :app-ids) (list (or exec fp)))
+            :cdp     (plist-get spec :cdp)))))
+
+(defun jb/external-browser-get ()
+  "Return the resolved external browser, detecting it on first call."
+  (or jb/external-browser
+      (setq jb/external-browser
+            (or (seq-some #'jb/browser-resolve jb/external-browser-candidates)
+                (user-error "No browser found; edit `jb/external-browser-candidates'")))))
+
+(defun jb/external-browser-redetect ()
+  "Forget the cached browser and detect again."
+  (interactive)
+  (setq jb/external-browser nil)
+  (message "External browser: %S" (plist-get (jb/external-browser-get) :command)))
+
+;;; Focus — one backend per compositor, chosen by which one is actually alive.
+;; Env vars alone lie: a long-lived daemon or the systemd user manager can
+;; carry SWAYSOCK from a dead sway session into GNOME. Require the binary
+;; AND a live IPC socket. GNOME needs no backend: grand-theft-focus turns
+;; the browser's activation request into focus.
+(defun jb/app-ids-pcre (ids)
+  "PCRE matching any of IDS exactly, case-insensitively (sway, Hyprland)."
+  (format "(?i)^(%s)$"
+          (mapconcat (lambda (s)
+                       (replace-regexp-in-string "[][.^$|()*+?{}\\]" "\\\\\\&" s))
+                     ids "|")))
+
+(defun jb/compositor ()
+  "Return the live compositor we can drive: `sway', `hyprland', or nil."
+  (let ((sway (getenv "SWAYSOCK"))
+        (hypr (getenv "HYPRLAND_INSTANCE_SIGNATURE"))
+        (run  (getenv "XDG_RUNTIME_DIR")))
+    (cond
+     ((and sway (file-exists-p sway) (executable-find "swaymsg"))
+      'sway)
+     ((and hypr run
+           (file-exists-p (expand-file-name (format "hypr/%s/.socket.sock" hypr) run))
+           (executable-find "hyprctl"))
+      'hyprland))))
 
 (defun jb/focus-external-browser ()
-  (call-process "swaymsg" nil 0 nil
-                (format "[app_id=\"%s\"] focus" jb/external-browser-app-id)))
+  "Raise the external browser via the running compositor, if we can drive one."
+  (let ((ids (plist-get (jb/external-browser-get) :app-ids)))
+    (pcase (jb/compositor)
+      ('sway
+       (call-process "swaymsg" nil 0 nil
+                     (format "[app_id=\"%s\"] focus" (jb/app-ids-pcre ids))))
+      ('hyprland
+       (call-process "hyprctl" nil 0 nil "dispatch" "focuswindow"
+                     (concat "class:" (jb/app-ids-pcre ids)))))))
 
 (defun jb/browse-url-external (url &rest _args)
-  "Open URL in `jb/external-browser', detached from Emacs, then focus it."
-  (call-process jb/external-browser nil 0 nil url)
-  (run-with-timer 0.15 nil #'jb/focus-external-browser))
+  "Open URL in the external browser, detached from Emacs, then focus it."
+  (let* ((b   (jb/external-browser-get))
+         (cmd (plist-get b :command)))
+    (apply #'call-process (car cmd) nil 0 nil
+           (append (cdr cmd)
+                   (when (plist-get b :cdp)
+                     (list (format "--remote-debugging-port=%d"
+                                   jb/browser-debug-port)))
+                   (list url)))
+    (when (jb/compositor)
+      (run-with-timer 0.15 nil #'jb/focus-external-browser))))
 
 (defun jb/browse-url-mpv (url &rest _args)
   "Open URL in mpv, detached from Emacs."
@@ -115,16 +209,18 @@
   (define-key eww-mode-map (kbd "U") #'shr-copy-url)
   (define-key eww-mode-map (kbd "D") #'jb/eww-download-image-at-point))
 
-;;; Browser tabs via CDP — Chromium-family only (see note below)
-(defvar jb/browser-debug-port 9222
-  "CDP remote debugging port. Launch browser with --remote-debugging-port=9222.")
-
+;;; Browser tabs via CDP — Chromium-family only
+;; The port flag is passed when Emacs launches the first browser instance.
+;; A browser started elsewhere (launcher, autostart) needs the flag there too.
 (defun jb/browser-tabs ()
   "Return page tabs from the CDP endpoint."
+  (unless (plist-get (jb/external-browser-get) :cdp)
+    (user-error "External browser is not Chromium-family; no CDP"))
   (let ((raw (shell-command-to-string
               (format "curl -sf http://localhost:%d/json" jb/browser-debug-port))))
     (when (string-empty-p raw)
-      (user-error "No CDP endpoint on :%d" jb/browser-debug-port))
+      (user-error "No CDP endpoint on :%d (browser started outside Emacs without the flag?)"
+                  jb/browser-debug-port))
     (seq-filter (lambda (tab) (string= (alist-get 'type tab) "page"))
                 (json-parse-string raw :array-type 'list :object-type 'alist))))
 
