@@ -3,8 +3,9 @@
 (use-package treesit
   :ensure nil
   :init
-  ;; Must be in :init — remap must exist before any buffer opens.
-  ;; :config is too late; treesit may already be loaded.
+  ;; Grammars come from the Nix wrapper (treesit-extra-load-path).
+  ;; Never compile at runtime.
+  (setq treesit-auto-install-grammar 'never)
   (setq major-mode-remap-alist
         '((go-mode         . go-ts-mode)
           (python-mode     . python-ts-mode)
@@ -13,20 +14,7 @@
           (html-mode       . html-ts-mode)
           (nix-mode        . nix-ts-mode)
           (terraform-mode  . terraform-ts-mode)
-          (c-mode          . c-ts-mode)))
-  (setq treesit-language-source-alist
-        '((go         "https://github.com/tree-sitter/tree-sitter-go")
-          (gomod      "https://github.com/camdencheek/tree-sitter-go-mod")
-          (templ      "https://github.com/vrischmann/tree-sitter-templ")
-          (nix "https://github.com/nix-community/tree-sitter-nix")
-          (python     "https://github.com/tree-sitter/tree-sitter-python")
-          (javascript "https://github.com/tree-sitter/tree-sitter-javascript")
-          (css        "https://github.com/tree-sitter/tree-sitter-css")
-          (c          "https://github.com/tree-sitter/tree-sitter-c")
-          (just       "https://github.com/leon-barrett/just-ts-mode.el")
-          (zig        "https://github.com/tree-sitter-grammars/tree-sitter-zig")
-          (hcl        "https://github.com/tree-sitter-grammars/tree-sitter-hcl" "main" "src")
-          (html       "https://github.com/tree-sitter/tree-sitter-html"))))
+          (c-mode          . c-ts-mode))))
 
 (dolist (dir (list (expand-file-name "~/.guix-home/profile/lib/tree-sitter/")
                    (expand-file-name "~/.local/share/emacs/treesit/")))
