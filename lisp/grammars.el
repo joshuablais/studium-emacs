@@ -33,8 +33,17 @@
   :mode "\\.zig\\'")
 
 (use-package templ-ts-mode
-  :ensure t
-  :mode "\\.templ\\'")
+  :ensure (:host github :repo "joshuablais/templ-ts-mode"
+                 :branch "emacs-31-compat")
+  :mode "\\.templ\\'"
+  :custom
+  (templ-ts-mode-grammar-install nil))   ; Nix provides the grammar
+
+(use-package templ-ts-web-mode
+  :ensure (:host github :repo "ekenberg/templ-ts-web-mode"
+                 :files ("templ-ts-web-mode.el"))   ; skip byte-compiling the test suite
+  :after templ-ts-mode
+  :hook (templ-ts-mode . templ-ts-web-mode))
 
 (use-package nix-ts-mode
   :mode "\\.nix\\'")
