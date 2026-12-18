@@ -546,6 +546,17 @@
 (with-eval-after-load 'ob-core
   (advice-add 'org-babel-execute-src-block :before #'studium--babel-load-lang))
 
+;; SQLite 3.52+ hard-codes \r\n row endings in CSV output, which leaves a
+;; stray \r in the last column of every result table. Emit the same CSV
+;; through list style instead, which ends rows with \n.
+(defun my/ob-sqlite-lf-rows (body)
+  "Prepend a mode line forcing LF-terminated CSV to sqlite block BODY."
+  (concat ".mode list --colsep , --quote csv --escape off\n" body))
+
+(with-eval-after-load 'ob-sqlite
+  (advice-add 'org-babel-expand-body:sqlite :filter-return
+              #'my/ob-sqlite-lf-rows))
+
 (with-eval-after-load 'org-src
   (add-to-list 'org-src-lang-modes '("go" . go-ts)))
 
