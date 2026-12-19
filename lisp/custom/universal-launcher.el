@@ -312,7 +312,7 @@ or the old form (NAME . (TYPE . ACTION))."
     ("Google Scholar"    "gs"    "https://scholar.google.com/scholar?q=")
     ("Internet Archive"  "ia"    "https://archive.org/search.php?query=")
     ("Project Gutenberg" "pg"    "https://www.gutenberg.org/ebooks/search/?query=")
-    ("Anna's Archive"    "aa"    "https://annas-archive.gl/search?q=")
+    ("Anna's Archive"    "aa"    "https://welib.gl/search?q=")
     ("Goodreads"         "gr"    "https://www.goodreads.com/search?q=")
     ("Google Images"     "gi"    "https://www.google.com/search?tbm=isch&q=")
     ("Google Maps"       "gm"    "https://www.google.com/maps/search/"))
